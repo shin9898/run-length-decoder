@@ -7,21 +7,31 @@
 # io-level helpers would add start-up CPU that outweighs the decoding itself.
 import os
 
-_DIGITS = b"0123456789"
+_DROP = b"0123456789\n\r \t"
 _LETTERS = b"abcdefghijklmnopqrstuvwxyz"
-# Blank out one class of bytes so bytes.split() yields the other class.
-_KEEP_LETTERS = bytes.maketrans(_DIGITS, b" " * 10)
+# Blank out the letters so bytes.split() yields the counts.
 _KEEP_DIGITS = bytes.maketrans(_LETTERS, b" " * 26)
 
 
+class _Counts(dict):
+    # Count text -> int. The tests repeat a small set of counts (most are one
+    # to three digits), so a dict hit is cheaper than parsing every count with
+    # int(); only a count seen for the first time pays for int().
+    __slots__ = ()
+
+    def __missing__(self, key):
+        value = self[key] = int(key)
+        return value
+
+
 def decode(data):
-    # Every letter is followed by its count, so splitting the digit-blanked
-    # line gives exactly one single-byte letter per pair, and splitting the
-    # letter-blanked line gives the counts in the same order. All the per-pair
-    # work then runs inside C loops (split, map, int, bytes.__mul__, join).
-    letters = data.translate(_KEEP_LETTERS).split()
-    counts = map(int, data.translate(_KEEP_DIGITS).split())
-    return b"".join(map(bytes.__mul__, letters, counts))
+    # Every letter is followed by its count, so deleting the digits leaves one
+    # letter per pair, and splitting the letter-blanked line gives the counts
+    # in the same order. Iterating a str yields cached one-character strings,
+    # so the per-pair work runs inside C loops (map, str.__mul__, join).
+    letters = data.translate(None, _DROP).decode("latin-1")
+    counts = map(_Counts().__getitem__, data.translate(_KEEP_DIGITS).split())
+    return "".join(map(str.__mul__, letters, counts)).encode("latin-1")
 
 
 def _read_all(fd):

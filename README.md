@@ -19,9 +19,10 @@ printf 'x10y1z3\n' | python3.13 -P -s main.py
 ## How it is fast
 
 - Standard library only, and only `os` (already loaded at interpreter start); no `re`.
-- Raw `os.read` / `os.writev` on bytes, no text decoding.
-- Two `bytes.translate` + `split` passes give the letters and the counts; `map(int, ...)`,
-  `map(bytes.__mul__, ...)` and one `b"".join` build the answer, so the per-pair loop runs in C.
+- Raw `os.read` / `os.writev`, no `io` text layer.
+- `bytes.translate` deletes the digits (one letter per pair); a second `translate` + `split`
+  gives the counts. Counts go through a memo dict (`int()` only on a first sighting), and
+  `map(str.__mul__, ...)` plus one `"".join` build the answer, so the per-pair loop runs in C.
 
 ## License
 
